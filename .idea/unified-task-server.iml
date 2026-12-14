@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<module external.system.id="pyproject.toml" type="PYTHON_MODULE" version="4">
+  <component name="NewModuleRootManager">
+    <content url="file://$MODULE_DIR$/unified_server">
+      <excludeFolder url="file://$MODULE_DIR$/unified_server/.venv" />
+    </content>
+    <orderEntry type="jdk" jdkName="E:\MyProject\task_manager\unified_server\.venv" jdkType="Python SDK" />
+    <orderEntry type="sourceFolder" forTests="false" />
+  </component>
+</module>

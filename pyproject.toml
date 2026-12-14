@@ -1,0 +1,66 @@
+[project]
+name = "studio-task-manager"
+version = "0.2.0"
+description = "Unified local-first background task manager for Maya, Prism, Unreal, and AI (MCP)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.6",
+    "pydantic>=2.9.2",
+    "psutil>=5.9.8",
+    "jinja2>=3.1.4",
+    "ruamel.yaml>=0.18.0",
+    "win11toast>=0.35; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+# Optional AI MCP endpoint (/mcp)
+mcp = [
+    "fastmcp>=2.0.0",
+]
+# Optional standalone desktop UI (not needed inside Maya/Unreal which ship PySide)
+ui = [
+    "pyside6>=6.7.0",
+]
+# Optional WebSocket/async prototype dependencies (server_side / client_side)
+ws = [
+    "websockets>=13.0",
+    "aiohttp>=3.10.0",
+]
+# Install all optional features together
+all = [
+    "fastmcp>=2.0.0",
+    "pyside6>=6.7.0",
+    "websockets>=13.0",
+    "aiohttp>=3.10.0",
+]
+
+[project.scripts]
+task-service = "prism_task_service.__main__:run"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
+    "ruff>=0.6.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["TaskService"]
+include = ["prism_task_service*", "client*"]
+
+[tool.setuptools.package-data]
+prism_task_service = ["templates/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["TaskService/tests"]
+pythonpath = ["TaskService"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

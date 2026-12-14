@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Unified Task Server — Job Board</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #121417; color: #e6edf3; margin: 24px; }
+  h1 { font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; background: #1b1f24; border-radius: 8px; overflow: hidden; max-width: 1100px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #2b313a; font-size: 14px; }
+  th { background: #22272e; color: #9da7b3; }
+  .pill { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .done { background: #1b4721; color: #7ee787; }
+  .running { background: #1f3d5c; color: #79c0ff; }
+  .pending { background: #4d3800; color: #e3b341; }
+  .failed { background: #5c1f24; color: #ff7b72; }
+  .cancelled { background: #30363d; color: #8b949e; }
+  a { color: #79c0ff; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+  <h1>Job Board</h1>
+  {% if jobs %}
+  <table>
+    <thead><tr><th>Title</th><th>Kind</th><th>Status</th><th>Progress</th><th>Created</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for job in jobs %}
+      <tr>
+        <td><a href="/jobs/{{ job.id }}">{{ job.title }}</a></td>
+        <td>{{ job.kind }}</td>
+        <td><span class="pill {{ job.status }}">{{ job.status }}</span></td>
+        <td>
+          {% set done = job.tasks | selectattr("status", "equalto", "done") | list | length %}
+          {{ done }}/{{ job.tasks | length }}
+        </td>
+        <td>{{ (job.created or "")[:16].replace("T", " ") }}</td>
+        <td>
+          <a href="/jobs/{{ job.id }}/retry_failed">Retry</a>
+          <a href="/jobs/{{ job.id }}/cancel">Cancel</a>
+          <a href="/jobs/{{ job.id }}" onclick="fetch(this.href,{method:'DELETE'});location.reload();return false">Delete</a>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No jobs yet. Submit one via <code>POST /jobs</code> or the DCC UI.</p>
+  {% endif %}
+</body>
+</html>
