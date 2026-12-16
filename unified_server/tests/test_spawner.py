@@ -35,6 +35,7 @@ def test_spawner_requires_vsproject():
 
 def test_spawner_requires_vsrunner():
     """spawn_maya should raise SpawnError if VsRunner.bat doesn't exist."""
+    old_proj = os.environ.get("VSPROJECT")
     os.environ["VSPROJECT"] = "TEST_PROJECT"
     try:
         settings = _fake_settings(vsrunner_path="C:/nonexistent/VsRunner.bat")
@@ -46,11 +47,16 @@ def test_spawner_requires_vsrunner():
             assert "Failed to launch" in str(e)
             print("  PASS: spawn_maya catches missing VsRunner.bat")
     finally:
-        del os.environ["VSPROJECT"]
+        if old_proj is None:
+            os.environ.pop("VSPROJECT", None)
+        else:
+            os.environ["VSPROJECT"] = old_proj
 
 
 def test_spawner_env_vars():
     """Check what env vars the spawner would pass to Maya."""
+    old_proj = os.environ.get("VSPROJECT")
+    old_maya = os.environ.get("VSMAYA")
     os.environ["VSPROJECT"] = "TEST_PROJECT"
     os.environ["VSMAYA"] = "maya2024"
     try:
@@ -66,7 +72,7 @@ def test_spawner_env_vars():
             "APP_STATUS": "READY",
             "CINEMATIC_MOD": "True",
             "PRISM_ROOT": str(settings.prism_root),
-            "UNIFIED_TASK_SERVICE_URL": f"http://{settings.host}:{settings.port}",
+            "PRISM_TASK_SERVICE_URL": f"http://{settings.host}:{settings.port}",
         }
         print(f"  Would set env:")
         for k, v in env_passed.items():
@@ -74,8 +80,14 @@ def test_spawner_env_vars():
 
         print("  PASS: spawner command and env verified")
     finally:
-        del os.environ["VSPROJECT"]
-        del os.environ["VSMAYA"]
+        if old_proj is None:
+            os.environ.pop("VSPROJECT", None)
+        else:
+            os.environ["VSPROJECT"] = old_proj
+        if old_maya is None:
+            os.environ.pop("VSMAYA", None)
+        else:
+            os.environ["VSMAYA"] = old_maya
 
 
 def test_spawner_dry_run():

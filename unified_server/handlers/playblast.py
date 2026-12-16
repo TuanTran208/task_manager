@@ -69,15 +69,37 @@ def read_qc(scenefile):
         return True
 
 
+def _find_existing_output(expected_output_dir):
+    """Return the first existing media file inside expected_output_dir, or the dir itself."""
+    try:
+        if not expected_output_dir or not os.path.isdir(expected_output_dir):
+            return None
+        for name in sorted(os.listdir(expected_output_dir)):
+            if os.path.splitext(name)[1].lower() in _OUTPUT_EXTENSIONS:
+                return os.path.join(expected_output_dir, name).replace("\\", "/")
+        return str(expected_output_dir).replace("\\", "/")
+    except Exception:
+        return None
+
+
 def run(payload, ctx):
     """Execute a Prism playblast for the given scene.
 
     `ctx` is the Prism core object (pcore). Runs on Maya's main thread.
     """
     expected = payload.get("expected_output_dir")
-    if already_done(expected, payload.get("scenefile")):
-        print("[playblast] Already done -- skipping {}".format(payload.get("scenefile", "")))
-        return {"output": None, "qc": True, "skipped": True, "playblast_result": True}
+    force = bool(payload.get("force") or (payload.get("config") or {}).get("force"))
+    if not force and already_done(expected, payload.get("scenefile")):
+        existing_out = _find_existing_output(expected)
+        print("[playblast] Already done -- skipping {} (existing: {})".format(
+            payload.get("scenefile", ""), existing_out or expected))
+        return {
+            "output": existing_out,
+            "qc": True,
+            "skipped": True,
+            "skip_reason": "Playblast already exists for this scene version (enable Force Re-Playblast to re-render)",
+            "playblast_result": True,
+        }
 
     import maya.cmds as cmds
 
@@ -94,8 +116,9 @@ def run(payload, ctx):
                 pass
 
     pcore = ctx
-    scenefile = payload["scenefile"]
-    configuration = payload.get("config") or {}
+    scenefile = str(payload["scenefile"]).strip().strip('"').strip("'").replace("\\", "/")
+    configuration = dict(payload.get("config") or {})
+    configuration.pop("force", None)
 
     print("[playblast] Opening {} ...".format(scenefile))
 

@@ -63,6 +63,7 @@ class Reaper:
 
     def startup(self) -> None:
         self._requeue_dead()
+        self._clear_stale_spawning()
 
     def tick(self) -> None:
         self._requeue_dead()
@@ -136,9 +137,15 @@ class Reaper:
     def _clear_stale_spawning(self) -> None:
         now = self.now()
         wait = timedelta(minutes=self.settings.spawn_wait_min)
+        live_active_ids = {
+            j["id"]
+            for j in self._live_jobs()
+            if j.get("status") not in _TERMINAL_JOB
+        }
         for app_name, row in self._spawning().items():
             row = row or {}
             since = _parse(row.get("since"))
+            job_id = row.get("job_id")
             registered_since = [
                 w for w in self.store.workers(app_name)
                 if since is None or (_parse(w.get("registered")) or datetime.min) >= since
@@ -146,8 +153,16 @@ class Reaper:
             if registered_since:
                 self.store.clear_spawning(app_name)
                 continue
+            if job_id and job_id not in live_active_ids:
+                logger.info(
+                    "Clearing stale spawn lock for %s (job %s is no longer active)",
+                    app_name,
+                    job_id,
+                )
+                self.store.clear_spawning(app_name)
+                continue
             if since is None or now - since > wait:
-                logger.warning("Spawn of %s for job %s timed out; clearing", app_name, row.get("job_id"))
+                logger.warning("Spawn of %s for job %s timed out; clearing", app_name, job_id)
                 self.store.clear_spawning(app_name)
 
     def _spawn_gate(self, active: list) -> None:

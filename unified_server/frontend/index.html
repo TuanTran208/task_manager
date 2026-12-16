@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Studio Task Manager</title>
+<link rel="stylesheet" href="/app/styles.css?v=2" />
+</head>
+<body>
+
+<!-- ======================================================================
+     A :: SYSTEM HEALTH & WORKER STATUS BAR (top header)
+     ====================================================================== -->
+<header class="status-bar">
+    <span class="logo">Studio Task Manager</span>
+    <span id="status-dot" class="dot amber"></span>
+    <span id="status-text" class="metric"><strong>Connecting...</strong></span>
+    <span class="metric">Workers: <strong id="metric-workers">—</strong></span>
+    <span class="metric">Jobs: <strong id="metric-jobs">—</strong></span>
+    <span class="metric">Approved QC Rules: <strong id="metric-qc-rules">—</strong></span>
+    <span class="metric">MCP: <strong id="metric-mcp">—</strong></span>
+    <span class="spacer"></span>
+    <a id="open-qc-studio-btn" href="/app/qc-studio.html" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="text-decoration:none;">AI QC Studio &#8599;</a>
+    <span class="version">v<span id="metric-version">?</span></span>
+</header>
+
+<!-- ======================================================================
+     MAIN GRID: form (left) + job board & QC logs (right)
+     ====================================================================== -->
+<div class="main-grid">
+
+    <!-- ==================================================================
+         B :: JOB SUBMISSION FORM (left column)
+         ================================================================== -->
+    <aside class="panel">
+        <h2>Submit Job</h2>
+
+        <div class="form-group">
+            <label for="task-type">Task Type</label>
+            <select id="task-type"></select>
+        </div>
+        <p id="form-desc" style="font-size:12px;color:var(--text-muted);margin-top:-8px;margin-bottom:12px;"></p>
+
+        <div class="form-group">
+            <label for="job-title">Job Title</label>
+            <input type="text" id="job-title" placeholder="Auto-filled if empty" />
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label for="project">Project</label>
+                <input type="text" id="project" placeholder="default" />
+            </div>
+            <div class="form-group">
+                <label for="user">User</label>
+                <input type="text" id="user" placeholder="artist" />
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="app-name">Target App</label>
+            <select id="app-name">
+                <option value="Maya">Maya</option>
+                <option value="Unreal">Unreal Engine</option>
+                <option value="Blender">Blender</option>
+                <option value="Python">Python</option>
+            </select>
+        </div>
+
+        <!-- Dynamic parameter fields filled by JS -->
+        <div id="param-fields"></div>
+
+        <!-- Approved QC Items Checklist (shown when Task Type == qc_validate) -->
+        <div id="qc-checklist-box" class="qc-checklist-box">
+            <div class="qc-checklist-hdr">
+                <span id="qc-checklist-summary">QC Items (all approved selected)</span>
+                <span class="qc-checklist-links">
+                    <button type="button" id="qc-select-all">All</button>
+                    <button type="button" id="qc-select-none">None</button>
+                    <a href="/app/qc-studio.html" target="_blank" rel="noopener" style="color:var(--blue);font-size:11px;margin-left:8px;text-decoration:none;">+ Generate &#8599;</a>
+                </span>
+            </div>
+            <div id="qc-checklist-items"></div>
+        </div>
+
+        <!-- Progressive disclosure: advanced options -->
+        <span id="advanced-toggle" class="advanced-toggle">▸ Advanced options</span>
+        <div id="advanced-section" class="advanced-section">
+            <div class="form-group">
+                <label for="max-attempts">Max Attempts</label>
+                <input type="number" id="max-attempts" value="2" min="1" max="10" />
+                <span class="hint">How many times to retry if the task fails</span>
+            </div>
+        </div>
+
+        <button id="submit-btn" class="btn btn-primary btn-block">Submit Job</button>
+        <div id="feedback" class="feedback"></div>
+    </aside>
+
+    <!-- ==================================================================
+         D :: JOB BOARD + E :: DETAIL PANEL & QC VERIFICATION LOGS
+         ================================================================== -->
+    <section class="job-board">
+        <div class="refresh-bar">
+            <span class="count"><span id="job-count">0</span> jobs</span>
+            <span class="auto">Auto-refresh every 3s</span>
+        </div>
+
+        <table class="job-table">
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Kind</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th class="col-progress">Done / QC</th>
+                    <th class="col-actions">Actions</th>
+                </tr>
+            </thead>
+            <tbody id="job-tbody">
+                <tr><td colspan="6" class="empty-state"><p>Loading jobs...</p></td></tr>
+            </tbody>
+        </table>
+
+        <!-- E :: TASK DETAIL PANEL + QC VERIFICATION LOGS -->
+        <div id="detail-panel" class="detail-panel">
+            <div class="detail-header">
+                <div>
+                    <h3 id="detail-title">Job Details</h3>
+                    <span id="detail-id" style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);"></span>
+                </div>
+                <button id="close-detail" class="close-btn" title="Close">&times;</button>
+            </div>
+            <table class="task-list">
+                <thead>
+                    <tr>
+                        <th>Shot / Target</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Attempts</th>
+                        <th>Output / Error</th>
+                    </tr>
+                </thead>
+                <tbody id="task-tbody"></tbody>
+            </table>
+
+            <!-- Structured Per-Item QC Pass/Fail Log Section -->
+            <div id="qc-log-section" class="qc-log-section">
+                <div class="qc-summary-bar">
+                    <h4>QC Verification Logs</h4>
+                    <span id="qc-overall-badge" class="badge pass">PASS</span>
+                    <span id="qc-counts" class="qc-counts"></span>
+                    <span style="flex:1"></span>
+                    <button type="button" id="copy-qc-log-btn" class="btn btn-secondary btn-sm">Copy QC Log</button>
+                </div>
+                <table class="task-list">
+                    <thead>
+                        <tr>
+                            <th>QC Item</th>
+                            <th>Target</th>
+                            <th>Verdict</th>
+                            <th>Duration</th>
+                            <th>Issues / Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="qc-items-tbody"></tbody>
+                </table>
+                <pre id="qc-raw-log" class="qc-raw-log"></pre>
+            </div>
+        </div>
+    </section>
+
+</div>
+
+<script src="/app/app.js?v=4"></script>
+</body>
+</html>

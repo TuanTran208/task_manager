@@ -65,6 +65,13 @@ try:
 except ImportError:
     print("[worker] handlers/playblast.py not found — using placeholder")
 
+try:
+    import handlers.qc_validate as _qc
+    HANDLERS["qc_validate"] = _qc.run
+    print("[worker] Loaded qc_validate handler from handlers/qc_validate.py")
+except ImportError:
+    print("[worker] handlers/qc_validate.py not found")
+
 
 # ---- Fallback handlers for non-playblast task types ----
 @handler("fbx_export")
@@ -156,8 +163,13 @@ class MayaWorker:
     def register(self):
         return _post("/workers/register", {
             "pid": self.pid, "app_name": self.app_name,
-            "metadata": {"maya": os.environ.get("VSMAYA", ""),
-                         "project": os.environ.get("VSPROJECT", "")}})
+            "metadata": {
+                "maya": os.environ.get("VSMAYA", ""),
+                "project": os.environ.get("VSPROJECT", ""),
+                "handlers": sorted(HANDLERS.keys()),
+                "spawned_by_server": is_spawned_by_server(),
+                "launched_by_job": os.environ.get("UNIFIED_TASK_JOB_ID") or None,
+            }})
 
     def claim(self):
         return _post("/tasks/claim", {"pid": self.pid, "app_name": self.app_name})
@@ -260,15 +272,36 @@ class MayaWorker:
 _worker = None
 
 
-def start(app_name="Maya", ctx=None):
-    """Start the Maya task worker (idempotent). Pass ctx=pcore for Prism integration."""
+def is_spawned_by_server():
+    """True when this DCC process was launched by the task server's spawner."""
+    return (
+        os.environ.get("UNIFIED_SPAWNED_BY_SERVER") == "1"
+        or bool(os.environ.get("UNIFIED_TASK_JOB_ID"))
+    )
+
+
+def start(app_name="Maya", ctx=None, only_if_spawned=False):
+    """Start the Maya task worker (idempotent).
+
+    Pass ``only_if_spawned=True`` (or call ``start_if_spawned()``) from startup
+    scripts like ``userSetup.py`` so interactive artist Maya sessions do NOT
+    register as background workers.
+    """
     global _worker
+    if only_if_spawned and not is_spawned_by_server():
+        print("[worker] Skipping auto-start: process was not spawned by task server (UNIFIED_SPAWNED_BY_SERVER != 1)")
+        return None
     if _worker is not None:
         print("[worker] Already running")
         return _worker
     _worker = MayaWorker(app_name, ctx=ctx)
     _worker.start()
     return _worker
+
+
+def start_if_spawned(app_name="Maya", ctx=None):
+    """Safe startup hook for userSetup.py / Prism init: only registers if spawned by server."""
+    return start(app_name=app_name, ctx=ctx, only_if_spawned=True)
 
 
 def stop():

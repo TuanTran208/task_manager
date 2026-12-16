@@ -216,6 +216,28 @@ def test_spawn_fail_cap():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def test_clear_stale_spawning_when_job_deleted():
+    """Stale spawning lock for a deleted/inactive job must clear immediately so new jobs can spawn."""
+    settings = _make_settings()
+    store, tmp = _make_store()
+    try:
+        # Simulate an old spawning lock left behind by a deleted job
+        store.set_spawning("Maya", "20261214_181110_deleted")
+        # Create a brand new pending job
+        store.create_job("playblast", "New Job", "ARK", "user", {},
+                         [{"type": "playblast", "app_name": "Maya", "payload": {}, "max_attempts": 2}])
+
+        spawn_mock = MagicMock(return_value=55555)
+        reaper = Reaper(settings, store, alive=lambda pid: False, spawn=spawn_mock,
+                        toast=lambda *a, **kw: None, now=datetime.now)
+        reaper.tick()
+
+        spawn_mock.assert_called_once()
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     print("=== Reaper Tests ===\n")
     test_requeue_dead_task()

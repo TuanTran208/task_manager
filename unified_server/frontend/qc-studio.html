@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI QC Studio — Studio Task Manager</title>
+<link rel="stylesheet" href="/app/styles.css?v=4" />
+</head>
+<body class="studio-body">
+
+<!-- ======================================================================
+     MINIMAL ZERO-SETUP HEADER (auto-connects to local LiteLLM SSO proxy)
+     ====================================================================== -->
+<header class="status-bar">
+    <span class="logo">AI QC Studio</span>
+    <span id="ai-conn-dot" class="dot amber"></span>
+    <span id="ai-mode-badge" class="badge staging">Connecting LiteLLM...</span>
+
+    <div class="model-picker">
+        <label for="ai-model-select">Model:</label>
+        <select id="ai-model-select" title="Auto-discovered from http://127.0.0.1:38471/litellm/v1/models">
+            <option value="">Loading models...</option>
+        </select>
+        <button type="button" id="refresh-models-btn" class="btn btn-secondary btn-sm" title="Refresh models from LiteLLM">&#8635;</button>
+    </div>
+
+    <span class="spacer"></span>
+    <a id="header-sso-btn" href="http://127.0.0.1:38471/__vts/login" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="text-decoration:none;" title="Sign in via local LiteLLM SSO">SSO Login &#8599;</a>
+    <button type="button" id="ai-settings-toggle" class="btn btn-secondary btn-sm" title="Endpoint &amp; Offline Mode overrides">&#9881; Gateway</button>
+    <a href="/app/" class="btn btn-secondary btn-sm" style="text-decoration:none;">&#8592; Job Dashboard</a>
+</header>
+
+<!-- Collapsible Gateway Settings (pre-filled with http://127.0.0.1:38471/litellm/v1) -->
+<div id="ai-settings-panel" class="chat-settings studio-settings">
+    <div class="chat-settings-grid">
+        <div class="form-group" style="margin-bottom:0">
+            <label for="ai-base-url">OpenAI-Compatible Gateway URL</label>
+            <input type="text" id="ai-base-url" placeholder="http://127.0.0.1:38471/litellm/v1" />
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+            <label for="ai-api-key">API Key (leave blank for LiteLLM SSO)</label>
+            <input type="password" id="ai-api-key" placeholder="Uses local SSO automatically" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:flex-end;">
+            <label style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+                <input type="checkbox" id="ai-force-offline" /> Use offline template fallback
+            </label>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" id="ai-settings-save" class="btn btn-primary btn-sm">Apply &amp; Refresh Models</button>
+                <span id="ai-settings-saved" style="font-size:11px;color:var(--green);"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SSO Sign-In Alert Banner (hidden unless proxy returns 401/403 SSO challenge) -->
+<div id="sso-banner" class="sso-banner">
+    <span id="sso-message">SSO sign-in is required by the local AI gateway before generating QC rules.</span>
+    <span class="spacer"></span>
+    <a id="sso-link" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="display:none;text-decoration:none;">Sign in with SSO &#8599;</a>
+    <button type="button" id="sso-retry-btn" class="btn btn-secondary btn-sm">Retry</button>
+</div>
+
+<!-- ======================================================================
+     2-COLUMN DEDICATED STUDIO WORKSPACE: Chat (left 62%) | Rules Library (right 38%)
+     ====================================================================== -->
+<main class="studio-grid">
+
+    <!-- LEFT: FULL-HEIGHT AI QC CHAT -->
+    <section class="studio-chat-pane">
+        <div class="chat-chips">
+            <button type="button" class="chip" onclick="usePromptChip('Check scene filename follows sq###_sh### naming convention')">Filename sq/sh naming</button>
+            <button type="button" class="chip" onclick="usePromptChip('Maya check: no transform nodes named pCube or bad_')">Maya forbidden nodes</button>
+            <button type="button" class="chip" onclick="usePromptChip('Maya check: meshes must have no construction history')">Maya no history</button>
+            <button type="button" class="chip" onclick="usePromptChip('Check scene file extension must be .ma')">Extension .ma check</button>
+            <button type="button" class="chip" onclick="usePromptChip('Verify playblast output file size is at least 10KB')">File size &gt;= 10KB</button>
+        </div>
+
+        <div id="chat-messages" class="chat-messages studio-messages">
+            <div class="chat-msg assistant">
+                <div class="msg-meta"><strong>AI QC Assistant</strong><span class="badge active">Zero-Setup Ready</span></div>
+                <p>Describe any studio QC rule below. Every generated plugin is AST-checked, loaded into the isolated <code>qc_staging</code> realm, and dry-run automatically. Once you click <strong>Approve to Production</strong>, it runs automatically on every <code>QC Validate</code> job in the Job Dashboard.</p>
+            </div>
+        </div>
+
+        <!-- Active Rule Editing Banner (hidden when creating a brand-new rule) -->
+        <div id="editing-rule-bar" class="editing-rule-bar">
+            <span>Improving rule: <strong id="editing-rule-name" style="font-family:var(--font-mono)"></strong></span>
+            <span class="hint" style="margin:0">(AI sees current code + latest Dry-Run / Maya test results)</span>
+            <span style="flex:1"></span>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="clearEditingRule()">+ New Rule</button>
+        </div>
+
+        <div class="chat-composer">
+            <select id="chat-target" title="Execution target">
+                <option value="auto">Target: Auto</option>
+                <option value="server">Server (Files)</option>
+                <option value="dcc">Maya DCC (Scene)</option>
+            </select>
+            <textarea id="chat-input" rows="2" placeholder="Describe a QC check or how to fix the active rule (Enter to send)..."></textarea>
+            <button type="button" id="chat-send-btn" class="btn btn-primary">Generate QC</button>
+        </div>
+    </section>
+
+    <!-- RIGHT: LIVE QC RULES LIBRARY -->
+    <aside class="studio-library-pane">
+        <div class="card-hdr">
+            <h3>QC Rules Library (<span id="qc-lib-count">0</span>)</h3>
+            <div class="filter-pills">
+                <button type="button" class="pill-btn active" data-filter="all" onclick="setLibFilter('all')">All</button>
+                <button type="button" class="pill-btn" data-filter="production" onclick="setLibFilter('production')">Production</button>
+                <button type="button" class="pill-btn" data-filter="staging" onclick="setLibFilter('staging')">Staging</button>
+            </div>
+        </div>
+        <div id="qc-library-list" class="studio-library-list">
+            <div class="empty-state"><p>Loading QC plugins...</p></div>
+        </div>
+    </aside>
+
+</main>
+
+<script src="/app/qc-studio.js?v=5"></script>
+</body>
+</html>
