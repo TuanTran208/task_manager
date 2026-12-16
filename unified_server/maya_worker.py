@@ -72,6 +72,13 @@ try:
 except ImportError:
     print("[worker] handlers/qc_validate.py not found")
 
+try:
+    import handlers.usd_export as _usd
+    HANDLERS["usd_export"] = _usd.run
+    print("[worker] Loaded usd_export handler from handlers/usd_export.py")
+except ImportError:
+    print("[worker] handlers/usd_export.py not found")
+
 
 # ---- Fallback handlers for non-playblast task types ----
 @handler("fbx_export")

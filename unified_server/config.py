@@ -244,10 +244,20 @@ def build_default_entries(
             disabled=not use_mcp,
             intercept=["read_only_store"] if use_mcp_ro else [],
         ),
+        EntryConfig(
+            id="feature.usd_export",
+            url="plugins.features.usd_export",
+            config={"workflow_path": os.environ.get("USD_WORKFLOW_PATH", "")},
+        ),
         # ---- Built-in Production QC Plugins ----
         EntryConfig(
             id="qc.playblast_output_qc",
             url="plugins.qc.playblast_output_qc",
+            stage="production",
+        ),
+        EntryConfig(
+            id="qc.usd_export_qc",
+            url="plugins.qc.usd_export_qc",
             stage="production",
         ),
     ]
