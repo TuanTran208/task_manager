@@ -248,7 +248,7 @@ def test_usd_qc_passes_ast_guard_and_handler_is_stdlib_only():
     # 2. Maya handler must import only stdlib at module top level
     handler_src = (ROOT / "handlers" / "usd_export.py").read_text(encoding="utf-8")
     tree = ast.parse(handler_src)
-    allowed = {"__future__", "os", "sys"}
+    allowed = {"__future__", "os", "re", "sys"}
     for node in tree.body:
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -329,3 +329,68 @@ def test_maya_usd_export_handler_execution_and_prompt_restore(tmp_path, monkeypa
     assert result["exported"] == [str(exported_usd)]
     assert result["manifest"] == str(manifest_file).replace("\\", "/")
     assert result["qc"] is True
+
+
+def test_usd_qc_fails_when_exported_empty_even_with_output_set(tmp_path):
+    from plugins.qc.usd_export_qc import check_usd_export
+
+    # Finding #1: exported=[] with non-empty output must NOT false-pass
+    res = check_usd_export({"output": str(tmp_path / "nonexistent.usd"), "exported": [], "qc": True})
+    assert res.passed is False
+    assert any(i.code == "USD_NO_EXPORTS" for i in res.issues)
+
+    # Also validate output when exported key is omitted (e.g. direct /qc/run dry-run)
+    res2 = check_usd_export({"output": str(tmp_path / "missing.usd")})
+    assert res2.passed is False
+    assert any(i.code == "USD_FILE_NOT_FOUND" for i in res2.issues)
+
+
+def test_builtin_usd_qc_cannot_be_deleted_and_recent_filters_before_limit(tmp_path):
+    app = _make_test_app(tmp_path)
+    with TestClient(app) as client:
+        # Finding #2: built-in usd_export_qc is protected from DELETE /qc/plugins/{name}
+        del_r = client.delete("/qc/plugins/usd_export_qc")
+        assert del_r.status_code == 400
+        assert (ROOT / "plugins" / "qc" / "usd_export_qc.py").is_file()
+
+        # Finding #4: GET /usd/recent?limit=1 still finds older USD job behind newer non-USD jobs
+        r_usd = client.post(
+            "/jobs",
+            json={
+                "kind": "usd_export",
+                "title": "Older USD Export",
+                "project": "demo",
+                "user": "artist",
+                "config": {},
+                "tasks": [{"type": "usd_export", "app_name": "Maya", "payload": {"scenefile": "a.ma"}}],
+            },
+        )
+        usd_job_id = r_usd.json()["job_id"]
+
+        for i in range(3):
+            client.post(
+                "/jobs",
+                json={
+                    "kind": "playblast",
+                    "title": f"Newer Playblast {i}",
+                    "project": "demo",
+                    "user": "artist",
+                    "config": {},
+                    "tasks": [{"type": "playblast", "app_name": "Maya", "payload": {"scenefile": f"p{i}.ma"}}],
+                },
+            )
+
+        recent = client.get("/usd/recent?limit=1").json()
+        assert len(recent) == 1
+        assert recent[0]["id"] == usd_job_id
+
+
+def test_parse_frame_range_supports_negative_frames():
+    from handlers.usd_export import _parse_frame_range
+
+    # Finding #3: negative start and/or end frames parse cleanly
+    assert _parse_frame_range("-10-100") == (-10.0, 100.0)
+    assert _parse_frame_range("-50--10") == (-50.0, -10.0)
+    assert _parse_frame_range("-10:100.5") == (-10.0, 100.5)
+    assert _parse_frame_range("1001, 1100") == (1001.0, 1100.0)
+

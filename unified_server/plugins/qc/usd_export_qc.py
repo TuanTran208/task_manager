@@ -16,23 +16,29 @@ _VALID_USD_EXTS = (".usd", ".usda", ".usdc", ".usdz")
 
 def check_usd_export(check_input: Dict[str, Any]) -> QCResult:
     result_dict = check_input.get("result") if isinstance(check_input.get("result"), dict) else {}
-    exported = check_input.get("exported") or result_dict.get("exported") or []
+    has_exported_key = "exported" in check_input or "exported" in result_dict
+    exported = check_input.get("exported") if "exported" in check_input else result_dict.get("exported")
     manifest = str(check_input.get("manifest") or result_dict.get("manifest") or "")
     output = str(check_input.get("output") or result_dict.get("output") or "")
     issues: List[QCIssue] = []
 
-    if not exported and not output:
+    if has_exported_key:
+        targets = list(exported or [])
+    else:
+        targets = [output] if output else []
+
+    if not targets:
         issues.append(
             QCIssue(
                 code="USD_NO_EXPORTS",
                 severity="error",
                 message="USD export task completed without reporting any exported USD files.",
-                target=str(check_input.get("scenefile") or ""),
+                target=str(check_input.get("scenefile") or output or ""),
             )
         )
         return QCResult(rule="usd_export_qc", passed=False, issues=issues)
 
-    for path in exported:
+    for path in targets:
         p = str(path)
         if not os.path.isfile(p):
             issues.append(
@@ -89,7 +95,7 @@ def check_usd_export(check_input: Dict[str, Any]) -> QCResult:
         rule="usd_export_qc",
         passed=passed,
         issues=issues,
-        metadata={"exported_count": len(exported), "manifest": manifest},
+        metadata={"exported_count": len(targets), "manifest": manifest},
     )
 
 

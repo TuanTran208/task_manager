@@ -142,12 +142,13 @@ def apply(ctx: Context, config: Dict[str, Any]) -> None:
 
     @router.get("/recent")
     def recent_usd_jobs(limit: int = 50) -> List[Dict[str, Any]]:
-        jobs = ctx.store.list_jobs(limit=limit)
-        return [
+        jobs = ctx.store.list_jobs(limit=None)
+        usd_jobs = [
             j for j in jobs
             if j.get("kind") == "usd_export"
             or any(t.get("type") == "usd_export" for t in (j.get("tasks") or []))
         ]
+        return usd_jobs[:limit] if limit >= 0 else usd_jobs
 
     @router.post("/scaffold_shot")
     async def api_scaffold_shot(req: ScaffoldShotRequest) -> Dict[str, Any]:

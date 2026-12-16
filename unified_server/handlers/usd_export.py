@@ -7,7 +7,10 @@ maya.cmds and usd_pipeline are imported lazily inside run().
 from __future__ import print_function
 
 import os
+import re
 import sys
+
+_FRAME_RANGE_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*[-:,]\s*(-?\d+(?:\.\d+)?)\s*$")
 
 
 def _clean_path(val):
@@ -31,12 +34,9 @@ def _parse_frame_range(val):
         return None
     if isinstance(val, (list, tuple)) and len(val) == 2:
         return (float(val[0]), float(val[1]))
-    text = str(val).strip()
-    for sep in ("-", ":", ","):
-        if sep in text:
-            parts = [p.strip() for p in text.split(sep, 1)]
-            if len(parts) == 2 and parts[0] and parts[1]:
-                return (float(parts[0]), float(parts[1]))
+    match = _FRAME_RANGE_RE.match(str(val))
+    if match:
+        return (float(match.group(1)), float(match.group(2)))
     raise ValueError("Invalid frame_range {!r}; expected 'start-end' or [start, end]".format(val))
 
 

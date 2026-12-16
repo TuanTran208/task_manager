@@ -656,10 +656,12 @@ class QCPluginManager:
             return None
         return path.read_text(encoding="utf-8")
 
+    _BUILTIN_QC_PLUGINS = frozenset({"playblast_output_qc", "usd_export_qc"})
+
     async def delete(self, name: str) -> Dict[str, Any]:
         """Remove a generated QC plugin entry and delete its file from disk."""
-        if name == "playblast_output_qc":
-            raise QCValidationError("Built-in plugin 'playblast_output_qc' cannot be deleted (disable it instead)")
+        if name in self._BUILTIN_QC_PLUGINS:
+            raise QCValidationError(f"Built-in plugin {name!r} cannot be deleted (disable it instead)")
         eid = self._entry_id(name)
         entry = self.reconciler.get_entry(eid)
         if entry is None:
