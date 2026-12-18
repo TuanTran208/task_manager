@@ -1,0 +1,44 @@
+/* ==========================================================================
+   feature.app_ux_plugin — Non-invasive UX overlay for /app
+   Disabling feature.app_ux_plugin removes this stylesheet automatically.
+   ========================================================================== */
+.stm-app-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--bg-card, #1b1f24);
+  border: 1px solid var(--border, #2b313a);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.stm-app-search {
+  flex: 1 1 200px;
+  min-width: 180px;
+  background: var(--bg-input, #0d1117);
+  color: var(--text-primary, #e6edf3);
+  border: 1px solid var(--border, #2b313a);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.stm-app-search:focus {
+  outline: none;
+  border-color: var(--border-focus, #539bf5);
+}
+
+.stm-ws-indicator {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--stm-grey-bg, #30363d);
+  color: var(--stm-grey, #8b949e);
+}
+
+.stm-ws-indicator.live {
+  background: var(--stm-green-bg, #1b4721);
+  color: var(--stm-green, #7ee787);
+}

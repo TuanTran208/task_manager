@@ -1,0 +1,329 @@
+/* ==========================================================================
+   Studio Task Manager — Plugin UI Shell Theme (GitHub-Dark Studio Tokens)
+   Any TA theme plugin can override these CSS custom properties via ui_registry.
+   ========================================================================== */
+:root {
+  --stm-bg: #121417;
+  --stm-surface: #1b1f24;
+  --stm-surface-alt: #22272e;
+  --stm-input: #0d1117;
+  --stm-border: #2b313a;
+  --stm-border-strong: #444c56;
+  --stm-text: #e6edf3;
+  --stm-text-muted: #9da7b3;
+  --stm-text-dim: #636e7b;
+  --stm-accent: #539bf5;
+  --stm-green: #7ee787;
+  --stm-green-bg: #1b4721;
+  --stm-blue: #79c0ff;
+  --stm-blue-bg: #1f3d5c;
+  --stm-amber: #e3b341;
+  --stm-amber-bg: #4d3800;
+  --stm-red: #ff7b72;
+  --stm-red-bg: #5c1f24;
+  --stm-purple: #d2a8ff;
+  --stm-purple-bg: #3b235a;
+  --stm-grey: #8b949e;
+  --stm-grey-bg: #30363d;
+  --stm-radius: 6px;
+  --stm-radius-lg: 8px;
+  --stm-mono: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+}
+
+.stm-plugin-nav {
+  background: #161b22;
+  border-bottom: 1px solid var(--stm-border);
+  padding: 0 20px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.stm-nav-brand {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--stm-text);
+  letter-spacing: 0.2px;
+  margin-right: 8px;
+  white-space: nowrap;
+}
+
+.stm-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.stm-nav-link {
+  color: var(--stm-text-muted);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 11px;
+  border-radius: var(--stm-radius);
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+
+.stm-nav-link:hover {
+  background: var(--stm-surface-alt);
+  color: var(--stm-text);
+}
+
+.stm-nav-link.active {
+  background: var(--stm-blue-bg);
+  color: var(--stm-blue);
+}
+
+.stm-nav-badge {
+  margin-left: 6px;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--stm-surface-alt);
+  color: var(--stm-text-muted);
+}
+
+.stm-nav-spacer { flex: 1; }
+
+.stm-mode-select {
+  background: var(--stm-input);
+  color: var(--stm-text);
+  border: 1px solid var(--stm-border-strong);
+  border-radius: var(--stm-radius);
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Mode visibility helpers for TA plugins & debug sections */
+[data-ui-mode="artist"] .stm-dev-only,
+[data-ui-mode="artist"] .stm-debug-only,
+[data-ui-mode="develop"] .stm-debug-only {
+  display: none !important;
+}
+
+/* Shared page container & components */
+.stm-page {
+  background: var(--stm-bg);
+  color: var(--stm-text);
+  font-family: system-ui, -apple-system, sans-serif;
+  margin: 0;
+  min-height: 100vh;
+}
+
+.stm-container {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+}
+
+.stm-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.stm-page-header h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.stm-subtitle {
+  font-size: 13px;
+  color: var(--stm-text-muted);
+  margin-top: 2px;
+}
+
+.stm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.stm-kpi {
+  background: var(--stm-surface);
+  border: 1px solid var(--stm-border);
+  border-radius: var(--stm-radius-lg);
+  padding: 14px 16px;
+}
+
+.stm-kpi-label {
+  font-size: 12px;
+  color: var(--stm-text-muted);
+  margin-bottom: 6px;
+}
+
+.stm-kpi-value {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stm-card {
+  background: var(--stm-surface);
+  border: 1px solid var(--stm-border);
+  border-radius: var(--stm-radius-lg);
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+
+.stm-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--stm-surface-alt);
+  border-bottom: 1px solid var(--stm-border);
+}
+
+.stm-card-header h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.stm-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.stm-table th,
+.stm-table td {
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--stm-border);
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+.stm-table th {
+  color: var(--stm-text-muted);
+  font-weight: 600;
+  font-size: 12px;
+  background: rgba(34, 39, 46, 0.45);
+}
+
+.stm-table tr:last-child td { border-bottom: none; }
+.stm-table tbody tr:hover { background: rgba(83, 155, 245, 0.06); }
+
+.stm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.stm-pill.active, .stm-pill.done, .stm-pill.idle, .stm-pill.pass { background: var(--stm-green-bg); color: var(--stm-green); }
+.stm-pill.running, .stm-pill.busy, .stm-pill.loading { background: var(--stm-blue-bg); color: var(--stm-blue); }
+.stm-pill.pending, .stm-pill.staging { background: var(--stm-amber-bg); color: var(--stm-amber); }
+.stm-pill.failed, .stm-pill.error { background: var(--stm-red-bg); color: var(--stm-red); }
+.stm-pill.inactive, .stm-pill.cancelled, .stm-pill.offline, .stm-pill.disabled { background: var(--stm-grey-bg); color: var(--stm-grey); }
+.stm-pill.production, .stm-pill.ws { background: var(--stm-purple-bg); color: var(--stm-purple); }
+
+.stm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #2d333b;
+  color: var(--stm-text);
+  border: 1px solid var(--stm-border-strong);
+  padding: 6px 12px;
+  border-radius: var(--stm-radius);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.stm-btn:hover { background: #373e47; }
+.stm-btn-primary { background: #238636; border-color: #2ea043; }
+.stm-btn-primary:hover { background: #2ea043; }
+.stm-btn-danger { background: var(--stm-red-bg); border-color: #8b3038; color: #ffb3ad; }
+.stm-btn-danger:hover { background: #7b2d35; }
+
+.stm-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.stm-input {
+  background: var(--stm-input);
+  color: var(--stm-text);
+  border: 1px solid var(--stm-border-strong);
+  border-radius: var(--stm-radius);
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.stm-input:focus {
+  outline: none;
+  border-color: var(--stm-accent);
+}
+
+.stm-filter-pill {
+  background: var(--stm-surface);
+  color: var(--stm-text-muted);
+  border: 1px solid var(--stm-border);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.stm-filter-pill.active {
+  background: var(--stm-blue-bg);
+  color: var(--stm-blue);
+  border-color: var(--stm-accent);
+}
+
+.stm-mono { font-family: var(--stm-mono); font-size: 12px; }
+.stm-muted { color: var(--stm-text-muted); }
+
+/* Toast notifications */
+.stm-toast-host {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 9999;
+}
+
+.stm-toast {
+  background: var(--stm-surface-alt);
+  color: var(--stm-text);
+  border: 1px solid var(--stm-border-strong);
+  border-left: 3px solid var(--stm-accent);
+  border-radius: var(--stm-radius);
+  padding: 10px 14px;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.stm-toast-success { border-left-color: var(--stm-green); }
+.stm-toast-error { border-left-color: var(--stm-red); }
+.stm-toast-warn { border-left-color: var(--stm-amber); }
+.stm-toast-hide { opacity: 0; transform: translateY(6px); }

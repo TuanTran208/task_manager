@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en" data-ui-target="dashboard">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ops Dashboard — Studio Task Manager</title>
+  <link rel="stylesheet" href="/ui-ext/shell.css" />
+</head>
+<body class="stm-page">
+  <div id="ui-shell-nav"></div>
+  <main class="stm-container">
+    <div class="stm-page-header">
+      <div>
+        <h1>Operations Dashboard</h1>
+        <div class="stm-subtitle">Live workers, connected clients, and recent queue health</div>
+      </div>
+      <div class="stm-toolbar" style="margin-bottom:0">
+        <div data-ui-slot="dashboard.actions"></div>
+        <button type="button" id="btn-refresh" class="stm-btn">Refresh</button>
+      </div>
+    </div>
+
+    <div data-ui-slot="dashboard.top"></div>
+
+    <section class="stm-kpi-grid">
+      <div class="stm-kpi"><div class="stm-kpi-label">Online Workers</div><div id="kpi-workers" class="stm-kpi-value">—</div></div>
+      <div class="stm-kpi"><div class="stm-kpi-label">Running Jobs</div><div id="kpi-running" class="stm-kpi-value">—</div></div>
+      <div class="stm-kpi"><div class="stm-kpi-label">Pending Jobs</div><div id="kpi-pending" class="stm-kpi-value">—</div></div>
+      <div class="stm-kpi"><div class="stm-kpi-label">Failed Jobs</div><div id="kpi-failed" class="stm-kpi-value">—</div></div>
+      <div class="stm-kpi"><div class="stm-kpi-label">Active Plugins</div><div id="kpi-plugins" class="stm-kpi-value">—</div></div>
+    </section>
+
+    <section class="stm-card">
+      <div class="stm-card-header">
+        <h2>Workers &amp; Connected Clients</h2>
+        <span id="workers-count" class="stm-muted" style="font-size:12px"></span>
+      </div>
+      <table class="stm-table">
+        <thead>
+          <tr><th>App</th><th>PID</th><th>Transport</th><th>Status</th><th>Current Task</th><th>Last Seen</th></tr>
+        </thead>
+        <tbody id="workers-tbody"><tr><td colspan="6" class="stm-muted">Loading...</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="stm-card">
+      <div class="stm-card-header">
+        <h2>Recent Jobs</h2>
+        <a href="/jobs" class="stm-btn">Open Full Job Explorer &rarr;</a>
+      </div>
+      <table class="stm-table">
+        <thead>
+          <tr><th>Title</th><th>Kind</th><th>Status</th><th>Progress</th><th>Created</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="jobs-tbody"><tr><td colspan="6" class="stm-muted">Loading...</td></tr></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/ui-ext/ui-loader.js" defer></script>
+  <script>
+    const JSON_HDR = { headers: { Accept: "application/json" } };
+    const esc = (s) => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+    async function act(url, method = "POST", confirmMsg = "") {
+      if (confirmMsg && !window.confirm(confirmMsg)) return;
+      const r = await fetch(url, { method, headers: { Accept: "application/json" } });
+      if (window.TaskManagerUI) {
+        window.TaskManagerUI.toast(r.ok ? "Action completed" : `Request failed (${r.status})`, r.ok ? "success" : "error");
+      }
+      refresh();
+    }
+
+    async function refresh() {
+      const [clients, workers, jobs, plugins] = await Promise.all([
+        fetch("/clients", JSON_HDR).then((r) => r.json()).catch(() => []),
+        fetch("/workers", JSON_HDR).then((r) => r.json()).catch(() => []),
+        fetch("/jobs?limit=30", JSON_HDR).then((r) => r.json()).catch(() => []),
+        fetch("/plugins", JSON_HDR).then((r) => r.json()).catch(() => []),
+      ]);
+
+      const merged = new Map();
+      for (const w of workers) {
+        merged.set(`${(w.app_name || "").toLowerCase()}-${w.pid}`, {
+          app_name: w.app_name,
+          pid: w.pid,
+          transport: "HTTP",
+          status: w.status || "offline",
+          task: (w.current_task && (w.current_task.task_type || w.current_task.shot)) || "-",
+          last_seen: w.last_seen || "",
+        });
+      }
+      for (const c of clients) {
+        const key = `${(c.app_name || "").toLowerCase()}-${c.pid}`;
+        const prev = merged.get(key) || {};
+        merged.set(key, {
+          app_name: c.app_name || prev.app_name,
+          pid: c.pid ?? prev.pid,
+          transport: c.transport === "ws" || c.has_ws ? "WS" : (prev.transport || "HTTP"),
+          status: c.status || prev.status || "idle",
+          task: c.current_task_id || prev.task || "-",
+          last_seen: c.last_seen || prev.last_seen || "",
+        });
+      }
+
+      const rows = Array.from(merged.values());
+      const onlineCount = rows.filter((r) => r.status !== "offline").length;
+      document.getElementById("kpi-workers").textContent = String(onlineCount);
+      document.getElementById("kpi-running").textContent = String(jobs.filter((j) => j.status === "running").length);
+      document.getElementById("kpi-pending").textContent = String(jobs.filter((j) => j.status === "pending").length);
+      document.getElementById("kpi-failed").textContent = String(jobs.filter((j) => j.status === "failed").length);
+      document.getElementById("kpi-plugins").textContent = `${plugins.filter((p) => p.state === "active").length}/${plugins.length}`;
+      document.getElementById("workers-count").textContent = `${rows.length} registered`;
+
+      document.getElementById("workers-tbody").innerHTML = rows.length
+        ? rows.map((r) => `
+          <tr>
+            <td><strong>${esc(r.app_name)}</strong></td>
+            <td class="stm-mono">${esc(r.pid)}</td>
+            <td><span class="stm-pill ${r.transport === "WS" ? "ws" : "inactive"}">${esc(r.transport)}</span></td>
+            <td><span class="stm-pill ${esc(r.status)}">${esc(r.status)}</span></td>
+            <td class="stm-mono">${esc(r.task)}</td>
+            <td class="stm-muted stm-mono">${esc(String(r.last_seen).slice(0, 19).replace("T", " "))}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="6" class="stm-muted">No workers or clients connected</td></tr>`;
+
+      document.getElementById("jobs-tbody").innerHTML = jobs.length
+        ? jobs.map((j) => {
+            const tasks = j.tasks || [];
+            const done = tasks.filter((t) => t.status === "done").length;
+            return `
+              <tr>
+                <td><a href="/jobs/${encodeURIComponent(j.id)}" style="color:var(--stm-blue);text-decoration:none;font-weight:500;">${esc(j.title || j.id)}</a></td>
+                <td class="stm-mono">${esc(j.kind)}</td>
+                <td><span class="stm-pill ${esc(j.status)}">${esc(j.status)}</span></td>
+                <td class="stm-mono">${done}/${tasks.length}</td>
+                <td class="stm-muted stm-mono">${esc(String(j.created || "").slice(0, 16).replace("T", " "))}</td>
+                <td>
+                  <button class="stm-btn" onclick="act('/jobs/${encodeURIComponent(j.id)}/retry_failed')">Retry</button>
+                  <button class="stm-btn" onclick="act('/jobs/${encodeURIComponent(j.id)}/cancel','POST','Cancel pending tasks in this job?')">Cancel</button>
+                  <button class="stm-btn stm-btn-danger" onclick="act('/jobs/${encodeURIComponent(j.id)}','DELETE','Permanently delete job ${esc(j.id)}?')">Delete</button>
+                </td>
+              </tr>`;
+          }).join("")
+        : `<tr><td colspan="6" class="stm-muted">No jobs yet</td></tr>`;
+    }
+
+    document.getElementById("btn-refresh").addEventListener("click", refresh);
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>

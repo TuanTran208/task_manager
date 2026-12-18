@@ -1,12 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-ui-target="ui">
 <head>
 <meta charset="utf-8" />
 <title>Unified Task Server — Job Board</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #121417; color: #e6edf3; margin: 24px; }
-  h1 { font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; background: #1b1f24; border-radius: 8px; overflow: hidden; max-width: 1100px; }
+  body { font-family: system-ui, sans-serif; background: #121417; color: #e6edf3; margin: 0; }
+  .wrap { padding: 24px; max-width: 1150px; margin: 0 auto; }
+  h1 { font-weight: 600; margin-top: 0; }
+  table { width: 100%; border-collapse: collapse; background: #1b1f24; border-radius: 8px; overflow: hidden; }
   th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #2b313a; font-size: 14px; }
   th { background: #22272e; color: #9da7b3; }
   .pill { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
@@ -17,10 +18,15 @@
   .cancelled { background: #30363d; color: #8b949e; }
   a { color: #79c0ff; text-decoration: none; }
   a:hover { text-decoration: underline; }
+  button.act { background: #2d333b; color: #e6edf3; border: 1px solid #444c56; padding: 3px 9px; border-radius: 6px; cursor: pointer; font-size: 12px; margin-right: 4px; }
+  button.act:hover { background: #373e47; }
+  button.act.danger { background: #5c1f24; border-color: #8b3038; color: #ffb3ad; }
 </style>
 </head>
 <body>
-  <h1>Job Board</h1>
+  <div id="ui-shell-nav"></div>
+  <div class="wrap">
+  <h1>Job Board (Legacy SSR)</h1>
   {% if jobs %}
   <table>
     <thead><tr><th>Title</th><th>Kind</th><th>Status</th><th>Progress</th><th>Created</th><th>Actions</th></tr></thead>
@@ -36,9 +42,9 @@
         </td>
         <td>{{ (job.created or "")[:16].replace("T", " ") }}</td>
         <td>
-          <a href="/jobs/{{ job.id }}/retry_failed">Retry</a>
-          <a href="/jobs/{{ job.id }}/cancel">Cancel</a>
-          <a href="/jobs/{{ job.id }}" onclick="fetch(this.href,{method:'DELETE'});location.reload();return false">Delete</a>
+          <button type="button" class="act" onclick="jobAct('/jobs/{{ job.id }}/retry_failed','POST')">Retry</button>
+          <button type="button" class="act" onclick="jobAct('/jobs/{{ job.id }}/cancel','POST','Cancel pending tasks?')">Cancel</button>
+          <button type="button" class="act danger" onclick="jobAct('/jobs/{{ job.id }}','DELETE','Delete job {{ job.id }}?')">Delete</button>
         </td>
       </tr>
     {% endfor %}
@@ -47,5 +53,14 @@
   {% else %}
   <p>No jobs yet. Submit one via <code>POST /jobs</code> or the DCC UI.</p>
   {% endif %}
+  </div>
+<script>
+async function jobAct(url, method, confirmMsg) {
+  if (confirmMsg && !window.confirm(confirmMsg)) return;
+  await fetch(url, { method: method, headers: { Accept: "application/json" } });
+  window.location.reload();
+}
+</script>
+<script src="/ui-ext/ui-loader.js" defer></script>
 </body>
 </html>
