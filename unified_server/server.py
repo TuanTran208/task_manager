@@ -133,6 +133,22 @@ def create_app(
     app.state.reconciler = reconciler
     app.state.hmr = hmr
     app.state.mcp_enabled = False
+    app.state.ui_browser_resolver = None
+
+    from plugins.providers.ui_registry import prefers_html
+
+    @app.middleware("http")
+    async def _ui_browser_view_middleware(request, call_next):
+        resolver = getattr(app.state, "ui_browser_resolver", None)
+        if (
+            resolver is not None
+            and request.method == "GET"
+            and prefers_html(request.headers.get("accept", ""), request.query_params)
+        ):
+            resp = resolver(request.url.path, request)
+            if resp is not None:
+                return resp
+        return await call_next(request)
     return app
 
 

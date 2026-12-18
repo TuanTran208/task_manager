@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en" data-ui-target="jobs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Job Explorer — Studio Task Manager</title>
+  <link rel="stylesheet" href="/ui-ext/shell.css" />
+</head>
+<body class="stm-page">
+  <div id="ui-shell-nav"></div>
+  <main class="stm-container">
+    <div class="stm-page-header">
+      <div>
+        <h1 id="page-title">Job Explorer</h1>
+        <div id="page-subtitle" class="stm-subtitle">Search, inspect, retry, or cancel persistent YAML jobs</div>
+      </div>
+      <div class="stm-toolbar" style="margin-bottom:0">
+        <div data-ui-slot="jobs.actions"></div>
+        <a id="raw-json-link" href="/jobs?format=json" target="_blank" rel="noopener" class="stm-btn stm-dev-only">Raw JSON &#8599;</a>
+        <a href="/app/" class="stm-btn stm-btn-primary">+ Submit Job</a>
+        <button type="button" id="btn-refresh" class="stm-btn">Refresh</button>
+      </div>
+    </div>
+
+    <div data-ui-slot="jobs.top"></div>
+
+    <!-- Detail View (shown when visiting /jobs/{id}) -->
+    <section id="detail-section" style="display:none">
+      <div class="stm-toolbar">
+        <a href="/jobs" class="stm-btn">&larr; Back to All Jobs</a>
+        <button type="button" id="detail-retry" class="stm-btn">Retry Failed</button>
+        <button type="button" id="detail-cancel" class="stm-btn">Cancel</button>
+        <button type="button" id="detail-delete" class="stm-btn stm-btn-danger">Delete Job</button>
+      </div>
+
+      <div class="stm-card">
+        <div class="stm-card-header">
+          <h2 id="detail-heading">Job</h2>
+          <span id="detail-status"></span>
+        </div>
+        <table class="stm-table">
+          <thead><tr><th>Task ID</th><th>Type</th><th>App</th><th>Status</th><th>Attempts</th><th>Output / Error</th></tr></thead>
+          <tbody id="detail-tasks-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="qc-card" class="stm-card" style="display:none">
+        <div class="stm-card-header"><h2>QC Verification Log</h2></div>
+        <pre id="qc-log-pre" class="stm-mono" style="padding:14px 16px;margin:0;overflow:auto;max-height:320px;white-space:pre-wrap;"></pre>
+      </div>
+
+      <div class="stm-card stm-debug-only">
+        <div class="stm-card-header"><h2>Raw Job Payload (Debug Mode)</h2></div>
+        <pre id="raw-job-pre" class="stm-mono" style="padding:14px 16px;margin:0;overflow:auto;max-height:340px;"></pre>
+      </div>
+    </section>
+
+    <!-- List View (shown when visiting /jobs) -->
+    <section id="list-section">
+      <div class="stm-toolbar">
+        <input type="search" id="job-search" class="stm-input" style="min-width:260px" placeholder="Search title, kind, project, user, or ID..." />
+        <button type="button" class="stm-filter-pill active" data-status="all">All</button>
+        <button type="button" class="stm-filter-pill" data-status="pending">Pending</button>
+        <button type="button" class="stm-filter-pill" data-status="running">Running</button>
+        <button type="button" class="stm-filter-pill" data-status="done">Done</button>
+        <button type="button" class="stm-filter-pill" data-status="failed">Failed</button>
+        <button type="button" class="stm-filter-pill" data-status="cancelled">Cancelled</button>
+        <span id="jobs-summary" class="stm-muted" style="font-size:12px"></span>
+      </div>
+
+      <div class="stm-card">
+        <table class="stm-table">
+          <thead>
+            <tr><th>Title</th><th>Kind</th><th>Project / User</th><th>Status</th><th>Progress</th><th>Created</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="jobs-tbody"><tr><td colspan="7" class="stm-muted">Loading jobs...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/ui-ext/ui-loader.js" defer></script>
+  <script>
+    const JSON_HDR = { headers: { Accept: "application/json" } };
+    const esc = (s) => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+    const pathMatch = window.location.pathname.match(/^\/jobs\/([^/]+)\/?$/);
+    const activeJobId = pathMatch ? decodeURIComponent(pathMatch[1]) : new URLSearchParams(window.location.search).get("id");
+    let allJobs = [];
+    let statusFilter = "all";
+    let query = "";
+
+    async function jobAction(jobId, action, method = "POST", confirmMsg = "") {
+      if (confirmMsg && !window.confirm(confirmMsg)) return;
+      const url = action ? `/jobs/${encodeURIComponent(jobId)}/${action}` : `/jobs/${encodeURIComponent(jobId)}`;
+      const r = await fetch(url, { method, headers: { Accept: "application/json" } });
+      if (window.TaskManagerUI) {
+        window.TaskManagerUI.toast(r.ok ? "Job updated" : `Action failed (${r.status})`, r.ok ? "success" : "error");
+      }
+      if (method === "DELETE" && activeJobId) {
+        window.location.href = "/jobs";
+        return;
+      }
+      load();
+    }
+
+    function renderList() {
+      const q = query.trim().toLowerCase();
+      const filtered = allJobs.filter((j) => {
+        const sOk = statusFilter === "all" || j.status === statusFilter;
+        const qOk = !q || `${j.id} ${j.title || ""} ${j.kind || ""} ${j.project || ""} ${j.user || ""}`.toLowerCase().includes(q);
+        return sOk && qOk;
+      });
+      document.getElementById("jobs-summary").textContent = `${filtered.length} of ${allJobs.length} jobs`;
+
+      document.getElementById("jobs-tbody").innerHTML = filtered.length
+        ? filtered.map((j) => {
+            const tasks = j.tasks || [];
+            const done = tasks.filter((t) => t.status === "done").length;
+            return `
+              <tr>
+                <td>
+                  <a href="/jobs/${encodeURIComponent(j.id)}" style="color:var(--stm-blue);text-decoration:none;font-weight:500;">${esc(j.title || j.id)}</a>
+                  <div class="stm-mono stm-muted stm-dev-only" style="font-size:11px">${esc(j.id)}</div>
+                </td>
+                <td class="stm-mono">${esc(j.kind)}</td>
+                <td class="stm-muted">${esc(j.project || "-")} / ${esc(j.user || "-")}</td>
+                <td><span class="stm-pill ${esc(j.status)}">${esc(j.status)}</span></td>
+                <td class="stm-mono">${done}/${tasks.length}</td>
+                <td class="stm-muted stm-mono">${esc(String(j.created || "").slice(0, 16).replace("T", " "))}</td>
+                <td>
+                  <button class="stm-btn" onclick="jobAction('${esc(j.id)}','retry_failed')">Retry</button>
+                  <button class="stm-btn" onclick="jobAction('${esc(j.id)}','cancel','POST','Cancel pending tasks?')">Cancel</button>
+                  <button class="stm-btn stm-btn-danger" onclick="jobAction('${esc(j.id)}','','DELETE','Delete job ${esc(j.id)}?')">Delete</button>
+                </td>
+              </tr>`;
+          }).join("")
+        : `<tr><td colspan="7" class="stm-muted">No matching jobs</td></tr>`;
+    }
+
+    async function loadDetail(jobId) {
+      document.getElementById("list-section").style.display = "none";
+      document.getElementById("detail-section").style.display = "block";
+      document.getElementById("raw-json-link").href = `/jobs/${encodeURIComponent(jobId)}?format=json`;
+
+      const r = await fetch(`/jobs/${encodeURIComponent(jobId)}`, JSON_HDR);
+      if (!r.ok) {
+        document.getElementById("detail-heading").textContent = `Job not found: ${jobId}`;
+        return;
+      }
+      const job = await r.json();
+      document.getElementById("page-title").textContent = job.title || job.id;
+      document.getElementById("page-subtitle").textContent = `${job.id} • ${job.kind} • ${job.project || "default"} • ${job.user || "artist"}`;
+      document.getElementById("detail-heading").textContent = `Tasks (${(job.tasks || []).length})`;
+      document.getElementById("detail-status").innerHTML = `<span class="stm-pill ${esc(job.status)}">${esc(job.status)}</span>`;
+
+      document.getElementById("detail-tasks-tbody").innerHTML = (job.tasks || []).map((t) => {
+        const res = t.result || {};
+        const out = t.error || res.output || res.manifest || "-";
+        return `
+          <tr>
+            <td class="stm-mono">${esc(t.id)}</td>
+            <td class="stm-mono">${esc(t.type)}</td>
+            <td>${esc(t.app_name || "-")}</td>
+            <td><span class="stm-pill ${esc(t.status)}">${esc(t.status)}</span></td>
+            <td class="stm-mono">${esc(t.attempts || 0)}/${esc(t.max_attempts || 2)}</td>
+            <td class="stm-mono" style="word-break:break-all;${t.error ? "color:var(--stm-red);" : ""}">${esc(out)}</td>
+          </tr>`;
+      }).join("");
+
+      document.getElementById("raw-job-pre").textContent = JSON.stringify(job, null, 2);
+
+      document.getElementById("detail-retry").onclick = () => jobAction(jobId, "retry_failed");
+      document.getElementById("detail-cancel").onclick = () => jobAction(jobId, "cancel", "POST", "Cancel pending tasks?");
+      document.getElementById("detail-delete").onclick = () => jobAction(jobId, "", "DELETE", `Permanently delete ${jobId}?`);
+
+      const qcResp = await fetch(`/jobs/${encodeURIComponent(jobId)}/qc_log`, JSON_HDR).catch(() => null);
+      if (qcResp && qcResp.ok) {
+        const qc = await qcResp.json();
+        if (qc && qc.log_text) {
+          document.getElementById("qc-card").style.display = "block";
+          document.getElementById("qc-log-pre").textContent = qc.log_text;
+        }
+      }
+    }
+
+    async function load() {
+      if (activeJobId) {
+        await loadDetail(activeJobId);
+      } else {
+        allJobs = await fetch("/jobs?limit=100", JSON_HDR).then((r) => r.json()).catch(() => []);
+        renderList();
+      }
+    }
+
+    document.getElementById("job-search").addEventListener("input", (e) => { query = e.target.value; renderList(); });
+    document.querySelectorAll(".stm-filter-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        statusFilter = btn.getAttribute("data-status") || "all";
+        document.querySelectorAll(".stm-filter-pill").forEach((b) => b.classList.toggle("active", b === btn));
+        renderList();
+      });
+    });
+    document.getElementById("btn-refresh").addEventListener("click", load);
+    load();
+  </script>
+</body>
+</html>

@@ -14,6 +14,7 @@ PROVIDES = ()
 INJECT = {
     "http_app": True,
     "store": True,
+    "ui_registry": False,
 }
 
 
@@ -34,3 +35,16 @@ def apply(ctx: Context, config: Dict[str, Any]) -> None:
         )
 
     ctx.on_dispose(ctx.http_app.include_router(router))
+    if ctx.ui_registry is not None:
+        ctx.on_dispose(
+            ctx.ui_registry.register_nav(
+                {
+                    "id": "legacy_ui",
+                    "label": "Legacy UI",
+                    "href": "/ui",
+                    "target": "ui",
+                    "group": "tools",
+                    "order": 90,
+                }
+            )
+        )

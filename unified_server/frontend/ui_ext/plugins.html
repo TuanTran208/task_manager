@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en" data-ui-target="plugins">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plugins &amp; Fibers — Studio Task Manager</title>
+  <link rel="stylesheet" href="/ui-ext/shell.css" />
+</head>
+<body class="stm-page">
+  <div id="ui-shell-nav"></div>
+  <main class="stm-container">
+    <div class="stm-page-header">
+      <div>
+        <h1>Plugin &amp; Fiber Manager</h1>
+        <div class="stm-subtitle">Live Tier-3 plugin states, reversible toggles, and transactional HMR controls</div>
+      </div>
+      <div class="stm-toolbar" style="margin-bottom:0">
+        <div data-ui-slot="plugins.actions"></div>
+        <button type="button" id="btn-hmr" class="stm-btn stm-btn-primary">HMR Poll / Reload</button>
+        <a href="/plugins?format=json" target="_blank" rel="noopener" class="stm-btn stm-dev-only">Raw JSON &#8599;</a>
+        <button type="button" id="btn-refresh" class="stm-btn">Refresh</button>
+      </div>
+    </div>
+
+    <div data-ui-slot="plugins.top"></div>
+
+    <div class="stm-toolbar">
+      <input type="search" id="plugin-search" class="stm-input" style="min-width:240px" placeholder="Filter by plugin ID, module, or state..." />
+      <button type="button" class="stm-filter-pill active" data-group="all">All</button>
+      <button type="button" class="stm-filter-pill" data-group="provider">Providers</button>
+      <button type="button" class="stm-filter-pill" data-group="feature">Features</button>
+      <button type="button" class="stm-filter-pill" data-group="qc">QC Rules</button>
+      <span id="plugin-summary" class="stm-muted" style="font-size:12px"></span>
+    </div>
+
+    <section class="stm-card">
+      <table class="stm-table">
+        <thead>
+          <tr>
+            <th>Entry ID</th>
+            <th>State</th>
+            <th>Stage</th>
+            <th class="stm-dev-only">Module / URL</th>
+            <th class="stm-debug-only">Isolate / Intercept</th>
+            <th>Controls</th>
+          </tr>
+        </thead>
+        <tbody id="plugins-tbody"><tr><td colspan="6" class="stm-muted">Loading plugins...</td></tr></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/ui-ext/ui-loader.js" defer></script>
+  <script>
+    const JSON_HDR = { headers: { Accept: "application/json" } };
+    const esc = (s) => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    let allPlugins = [];
+    let groupFilter = "all";
+    let query = "";
+
+    function groupOf(id) {
+      if (id.startsWith("provider.")) return "provider";
+      if (id.startsWith("feature.")) return "feature";
+      if (id.startsWith("qc.")) return "qc";
+      return "other";
+    }
+
+    function render() {
+      const q = query.trim().toLowerCase();
+      const filtered = allPlugins.filter((p) => {
+        const gOk = groupFilter === "all" || groupOf(p.id) === groupFilter;
+        const qOk = !q || `${p.id} ${p.url || ""} ${p.state || ""} ${p.stage || ""}`.toLowerCase().includes(q);
+        return gOk && qOk;
+      });
+
+      const active = allPlugins.filter((p) => p.state === "active").length;
+      document.getElementById("plugin-summary").textContent = `${active} active / ${allPlugins.length} total (${filtered.length} shown)`;
+
+      document.getElementById("plugins-tbody").innerHTML = filtered.length
+        ? filtered.map((p) => {
+            const isDisabled = Boolean(p.disabled);
+            const nextDisabled = !isDisabled;
+            const iso = p.isolate && Object.keys(p.isolate).length ? JSON.stringify(p.isolate) : "-";
+            const icp = p.intercept && p.intercept.length ? p.intercept.join(", ") : "-";
+            const errHtml = p.error ? `<div style="color:var(--stm-red);font-size:11px;margin-top:4px">${esc(p.error)}</div>` : "";
+            return `
+              <tr>
+                <td>
+                  <strong class="stm-mono">${esc(p.id)}</strong>
+                  ${errHtml}
+                </td>
+                <td><span class="stm-pill ${esc(p.state || "inactive")}">${esc(p.state || "inactive")}</span></td>
+                <td><span class="stm-pill ${esc(p.stage || "production")}">${esc(p.stage || "production")}</span></td>
+                <td class="stm-mono stm-muted stm-dev-only">${esc(p.url || "-")}</td>
+                <td class="stm-mono stm-muted stm-debug-only">iso: ${esc(iso)}<br/>icp: ${esc(icp)}</td>
+                <td>
+                  <button class="stm-btn ${isDisabled ? "stm-btn-primary" : ""}" onclick="togglePlugin('${esc(p.id)}', ${nextDisabled})">
+                    ${isDisabled ? "Enable" : "Disable"}
+                  </button>
+                  <button class="stm-btn stm-dev-only" onclick="reloadPlugin('${esc(p.id)}')">Reload</button>
+                </td>
+              </tr>`;
+          }).join("")
+        : `<tr><td colspan="6" class="stm-muted">No matching plugins</td></tr>`;
+    }
+
+    async function loadPlugins() {
+      allPlugins = await fetch("/plugins", JSON_HDR).then((r) => r.json()).catch(() => []);
+      render();
+    }
+
+    async function togglePlugin(entryId, disabled) {
+      const r = await fetch(`/plugins/${encodeURIComponent(entryId)}/toggle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ disabled }),
+      });
+      if (window.TaskManagerUI) {
+        window.TaskManagerUI.toast(
+          r.ok ? `${entryId} ${disabled ? "disabled" : "enabled"}` : `Toggle failed (${r.status})`,
+          r.ok ? "success" : "error"
+        );
+        if (r.ok) window.TaskManagerUI.reload();
+      }
+      await loadPlugins();
+    }
+
+    async function reloadPlugin(entryId = null) {
+      const r = await fetch("/plugins/reload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ entry_id: entryId }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (window.TaskManagerUI) {
+        window.TaskManagerUI.toast(
+          r.ok ? (data.rolled_back ? `Rolled back: ${data.error}` : `Reloaded: ${(data.reloaded || []).join(", ") || "no changes"}`) : (data.detail || `Reload failed (${r.status})`),
+          r.ok && !data.rolled_back ? "success" : "warn"
+        );
+      }
+      await loadPlugins();
+    }
+
+    document.getElementById("plugin-search").addEventListener("input", (e) => { query = e.target.value; render(); });
+    document.querySelectorAll(".stm-filter-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        groupFilter = btn.getAttribute("data-group") || "all";
+        document.querySelectorAll(".stm-filter-pill").forEach((b) => b.classList.toggle("active", b === btn));
+        render();
+      });
+    });
+    document.getElementById("btn-hmr").addEventListener("click", () => reloadPlugin(null));
+    document.getElementById("btn-refresh").addEventListener("click", loadPlugins);
+    loadPlugins();
+  </script>
+</body>
+</html>

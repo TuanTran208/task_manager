@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Response
-from fastapi.responses import HTMLResponse
 
 from core.context import Context
 from models import ClaimIn, CompleteIn, HeartbeatIn, JobIn, WorkerRegisterIn
@@ -27,88 +26,6 @@ INJECT = {
     "ws_dispatch": False,
     "qc_engine": False,
 }
-
-DASHBOARD_HTML = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<title>Unified Task Server</title>
-<style>
-  body { font-family: system-ui, sans-serif; background: #121417; color: #e6edf3; margin: 24px; }
-  h1, h2 { margin: 0 0 12px; font-weight: 600; }
-  .grid { display: grid; grid-template-columns: 1fr; gap: 24px; max-width: 1100px; }
-  table { width: 100%; border-collapse: collapse; background: #1b1f24; border-radius: 8px; overflow: hidden; }
-  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #2b313a; font-size: 14px; }
-  th { background: #22272e; color: #9da7b3; }
-  .pill { padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-  .done, .idle { background: #1b4721; color: #7ee787; }
-  .running, .busy { background: #1f3d5c; color: #79c0ff; }
-  .pending { background: #4d3800; color: #e3b341; }
-  .failed { background: #5c1f24; color: #ff7b72; }
-  .cancelled, .offline { background: #30363d; color: #8b949e; }
-  button { background: #2d333b; color: #e6edf3; border: 1px solid #444c56; padding: 4px 10px; border-radius: 6px; cursor: pointer; margin-right: 4px; }
-  button:hover { background: #373e47; }
-</style>
-</head>
-<body>
-  <h1>Unified Task Server</h1>
-  <div class="grid">
-    <div>
-      <h2>Connected Clients</h2>
-      <table>
-        <thead><tr><th>App</th><th>PID</th><th>Status</th><th>Current Task</th><th>Last Seen</th></tr></thead>
-        <tbody id="clients"></tbody>
-      </table>
-    </div>
-    <div>
-      <h2>Workers (YAML Registry)</h2>
-      <table>
-        <thead><tr><th>App</th><th>PID</th><th>Status</th><th>Task</th><th>Last Seen</th></tr></thead>
-        <tbody id="workers"></tbody>
-      </table>
-    </div>
-    <div>
-      <h2>Jobs (Persistent History)</h2>
-      <table>
-        <thead><tr><th>Title</th><th>Kind</th><th>Status</th><th>Progress</th><th>Created</th><th>Actions</th></tr></thead>
-        <tbody id="jobs"></tbody>
-      </table>
-    </div>
-  </div>
-<script>
-async function act(url, method="POST") { await fetch(url, {method}); refresh(); }
-async function refresh() {
-  const [clients, workers, jobs] = await Promise.all([
-    fetch("/clients").then(r => r.json()),
-    fetch("/workers").then(r => r.json()),
-    fetch("/jobs?limit=50").then(r => r.json())
-  ]);
-  document.getElementById("clients").innerHTML = clients.length ? clients.map(c =>
-    `<tr><td>${c.app_name}</td><td>${c.pid}</td><td><span class="pill ${c.status}">${c.status}</span></td>` +
-    `<td>${c.current_task_id || "-"}</td><td>${(c.last_seen||"").slice(0,16).replace("T"," ")}</td></tr>`
-  ).join("") : `<tr><td colspan="5">No clients connected</td></tr>`;
-
-  document.getElementById("workers").innerHTML = workers.length ? workers.map(w =>
-    `<tr><td>${w.app_name}</td><td>${w.pid}</td><td><span class="pill ${w.status}">${w.status}</span></td>` +
-    `<td>${(w.current_task||{}).task_type||"-"} ${(w.current_task||{}).shot||""}</td>` +
-    `<td>${(w.last_seen||"").slice(0,16).replace("T"," ")}</td></tr>`
-  ).join("") : `<tr><td colspan="5">No workers registered</td></tr>`;
-
-  document.getElementById("jobs").innerHTML = jobs.length ? jobs.map(j => {
-    const done = j.tasks.filter(t => t.status === "done").length;
-    return `<tr><td>${j.title}</td><td>${j.kind}</td><td><span class="pill ${j.status}">${j.status}</span></td>` +
-      `<td>${done}/${j.tasks.length}</td><td>${(j.created||"").slice(0,16).replace("T"," ")}</td>` +
-      `<td><button onclick="act('/jobs/${j.id}/retry_failed')">Retry</button>` +
-      `<button onclick="act('/jobs/${j.id}/cancel')">Cancel</button>` +
-      `<button onclick="act('/jobs/${j.id}','DELETE')">Delete</button></td></tr>`;
-  }).join("") : `<tr><td colspan="6">No jobs yet</td></tr>`;
-}
-refresh();
-setInterval(refresh, 3000);
-</script>
-</body>
-</html>
-"""
 
 
 def collect_workers(store: Any, liveness_svc: Any, app_name: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -580,9 +497,5 @@ def apply(ctx: Context, config: Dict[str, Any]) -> None:
     async def get_clients_legacy() -> Dict[str, Any]:
         clients = await registry.all()
         return {c["client_id"]: c for c in [c.to_dict() for c in clients]}
-
-    @router.get("/dashboard", response_class=HTMLResponse)
-    def dashboard() -> str:
-        return DASHBOARD_HTML
 
     ctx.on_dispose(http_app.include_router(router))

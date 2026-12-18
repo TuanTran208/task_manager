@@ -174,6 +174,10 @@ def build_default_entries(
             url="plugins.providers.task_catalog",
         ),
         EntryConfig(
+            id="provider.ui_registry",
+            url="plugins.providers.ui_registry",
+        ),
+        EntryConfig(
             id="provider.qc_engine",
             url="plugins.providers.qc_engine",
             config={
@@ -237,6 +241,30 @@ def build_default_entries(
             id="feature.legacy_ui",
             url="plugins.features.legacy_ui",
             config={"templates_dir": str(base_dir / "templates")},
+        ),
+        EntryConfig(
+            id="feature.ui_shell",
+            url="plugins.features.ui_shell",
+            config={"ui_ext_dir": str(base_dir / "frontend" / "ui_ext")},
+        ),
+        EntryConfig(
+            id="feature.app_ux_plugin",
+            url="plugins.features.app_ux_plugin",
+        ),
+        EntryConfig(
+            id="feature.dashboard_ui",
+            url="plugins.features.dashboard_ui",
+            config={"ui_ext_dir": str(base_dir / "frontend" / "ui_ext")},
+        ),
+        EntryConfig(
+            id="feature.plugins_ui",
+            url="plugins.features.plugins_ui",
+            config={"ui_ext_dir": str(base_dir / "frontend" / "ui_ext")},
+        ),
+        EntryConfig(
+            id="feature.jobs_ui",
+            url="plugins.features.jobs_ui",
+            config={"ui_ext_dir": str(base_dir / "frontend" / "ui_ext")},
         ),
         EntryConfig(
             id="feature.mcp_server",
